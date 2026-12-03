@@ -54,6 +54,12 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _NAV = "[lifecycle_manager_navigation]:"
 _LOC = "[lifecycle_manager_localization]:"
 _FAILED = "Failed to bring up all requested nodes"
+# collision_monitor 가 실제로 켜졌다는 줄 — 관리자가 켰든 launch 의 구조 스크립트가 직접 켰든
+# 노드 자신이 남긴다. 구조 스크립트(vica_nav2.lifecycle_rescue)는 '이미 active'·'직접 active 로
+# 올렸다' 또는 '실패' 줄을 남긴다(12-03).
+_CM_ACTIVE = "[collision_monitor]: Activating"
+_RESCUE_OK = "[lifecycle 확인] collision_monitor:"
+_RESCUE_FAIL = "[lifecycle 확인] 실패"
 
 
 @dataclass
@@ -131,22 +137,32 @@ def nav2_phase(lines: list[str], age_sec: float | None = None) -> str:
     없이도 active 다). 중단은 navigation·localization 두 관리자를 본다 — 11-16 실기에서
     map_server 응답 유실로 localization 이 먼저 중단됐는데 navigation 만 봐서 27 s 늦었다.
     지도·위치가 없으면 못 움직이므로 중단이 active 보다 우선이다.
-    collision_monitor 관리자는 launch 의 12초 재시도 때 늘 'Failed to bring up' 을 남겨 뺀다.
+    collision_monitor 관리자는 응답을 잃으면 'Failed to bring up' 을 남기므로 뺀다. 대신 active 는
+    collision_monitor 가 켜졌다는 줄까지 있어야 하고, 구조 스크립트의 '실패' 줄은 중단이다(12-03 20:03 실기 —
+    관리자가 configure 응답을 잃고 멈춰 collision_monitor 가 inactive 인데 nav2=active 로 보고했다).
     age_sec 는 Nav2 유닛이 active 가 된 뒤 지난 초. 모르면 멈춤 판정을 하지 않는다.
     """
-    active = aborted = pose = False
+    active = aborted = pose = cm_ok = False
     for raw in lines:
         line = _ANSI.sub("", raw)
         if _NAV in line and "Managed nodes are active" in line:
             active = True
         elif (_NAV in line or _LOC in line) and _FAILED in line:
             aborted = True
+        elif _RESCUE_FAIL in line:
+            aborted = True
+        elif _CM_ACTIVE in line or _RESCUE_OK in line:
+            cm_ok = True
         elif "Please set the initial pose" in line:
             pose = True
     if aborted:
         return "aborted"
-    if active:
+    if active and cm_ok:
         return "active"
+    if active:
+        # 경로는 계산해도 속도가 /cmd_vel_req 로 안 나간다(12-03 20:03). 구조 스크립트가
+        # 60 s 안에 살리거나 '실패'를 남길 때까지 준비됨으로 보이지 않는다.
+        return "starting"
     if pose:
         return "waiting_pose"
     if age_sec is not None and age_sec >= NAV2_STALL_SEC:

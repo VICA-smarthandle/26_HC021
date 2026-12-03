@@ -180,9 +180,24 @@ class Nav2Phase(unittest.TestCase):
              "Failed to bring up all requested nodes. Aborting bringup.")
     POSE = ("[amcl-10] [WARN] [1794635446.83] [amcl]: AMCL cannot publish a pose or update the "
             "transform. Please set the initial pose...")
+    CM = "[collision_monitor-20] [INFO] [1796283193.65] [collision_monitor]: Activating"
+    RESCUE_OK = ("[collision_monitor_rescue-24] [WARN] [1796296000.00] [lifecycle_rescue_collision_monitor]: "
+                 "[lifecycle 확인] collision_monitor: 관리자 없이 직접 active 로 올렸다")
+    RESCUE_FAIL = ("[collision_monitor_rescue-24] [ERROR] [1796296060.00] [lifecycle_rescue_collision_monitor]: "
+                   "[lifecycle 확인] 실패: collision_monitor 가 60 s 안에 active 가 안 됨(마지막 상태 inactive)")
 
     def test_active_line_is_found_through_colour_codes(self):
-        self.assertEqual(ml.nav2_phase([self.POSE, self.ACTIVE]), "active")
+        self.assertEqual(ml.nav2_phase([self.CM, self.POSE, self.ACTIVE]), "active")
+
+    # 12-03 20:03 실기: collision_monitor 관리자가 configure 응답을 잃고 멈춰 inactive 로 남았는데
+    # 주행 관리자는 active 라 앱에 준비됨으로 보였다 — 속도가 하나도 안 나갔다.
+    def test_navigation_active_without_collision_monitor_is_not_ready(self):
+        self.assertEqual(ml.nav2_phase([self.POSE, self.ACTIVE]), "starting")
+        self.assertEqual(ml.nav2_phase([self.POSE, self.ACTIVE, self.RESCUE_OK]), "active")
+
+    def test_rescue_failure_is_an_abort(self):
+        self.assertEqual(ml.nav2_phase([self.POSE, self.RESCUE_FAIL]), "aborted")
+        self.assertEqual(ml.nav2_phase([self.CM, self.ACTIVE, self.RESCUE_FAIL]), "aborted")
 
     def test_abort_is_reported(self):
         self.assertEqual(ml.nav2_phase([self.POSE, self.ABORT]), "aborted")
@@ -201,7 +216,7 @@ class Nav2Phase(unittest.TestCase):
     def test_localization_abort_wins_over_navigation_active(self):
         # 지도·위치추정이 없으면 주행 관리자가 active 여도 못 움직인다.
         loc = self.ABORT.replace("lifecycle_manager_navigation", "lifecycle_manager_localization")
-        self.assertEqual(ml.nav2_phase([self.ACTIVE, loc]), "aborted")
+        self.assertEqual(ml.nav2_phase([self.CM, self.ACTIVE, loc]), "aborted")
 
     def test_no_progress_for_too_long_is_stalled(self):
         # 11-16 10:09 실기: map_server 응답 유실 뒤 실패 줄 없이 189 s 멈췄다. 정상은 8~20 s 에
@@ -239,10 +254,10 @@ class Nav2Phase(unittest.TestCase):
         self.assertEqual(ml.settle_nav2_phase(None, [], ml.NAV2_STALL_SEC), "stalled")
         self.assertEqual(ml.settle_nav2_phase("starting", [], ml.NAV2_STALL_SEC), "stalled")
         self.assertEqual(ml.settle_nav2_phase("starting", [self.POSE], 30), "waiting_pose")
-        self.assertEqual(ml.settle_nav2_phase("waiting_pose", [self.POSE, self.ACTIVE], 30), "active")
+        self.assertEqual(ml.settle_nav2_phase("waiting_pose", [self.CM, self.POSE, self.ACTIVE], 30), "active")
 
     def test_other_lifecycle_managers_do_not_count(self):
-        # collision_monitor 관리자는 12초 재시도 때 늘 'Failed to bring up' 을 남긴다.
+        # collision_monitor 관리자는 응답을 잃으면 'Failed to bring up' 을 남긴다(구조 스크립트가 따로 판정).
         other = self.ABORT.replace("lifecycle_manager_navigation", "lifecycle_manager_collision_monitor")
         local = self.ACTIVE.replace("lifecycle_manager_navigation", "lifecycle_manager_localization")
         self.assertEqual(ml.nav2_phase([self.POSE, other, local]), "waiting_pose")

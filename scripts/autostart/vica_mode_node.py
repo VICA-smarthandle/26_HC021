@@ -57,7 +57,8 @@ VOICE_JOURNAL_GREP = "음성: |\\[LLM\\]|LLM 워밍업|Realtime 연결 예열|\\
 # 같은 알림(예: 말마다 나는 실패)은 이 안에 한 번만.
 VOICE_EVENT_REPEAT_SEC = 60.0
 NAV2_UNIT = ml.NAV2_UNIT
-NAV2_JOURNAL_GREP = "lifecycle_manager_(navigation|localization)|Please set the initial pose"
+NAV2_JOURNAL_GREP = (r"lifecycle_manager_(navigation|localization)|Please set the initial pose"
+                     r"|\[collision_monitor\]: Activating|\[lifecycle 확인\]")
 # 주행 지도. 실행 스크립트(MAP_BLOCK)와 같은 곳 — 모드 유닛도 같은 환경 블록으로 뜬다.
 MAPS_DIR = Path(os.environ.get("VICA_ROS_WS", str(Path.home() / "VICA-smarthandle/vica_ros2_ws"))) / "maps"
 CURRENT_MAP = MAPS_DIR / "CURRENT_MAP"
