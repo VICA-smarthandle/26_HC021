@@ -160,7 +160,9 @@ def fit_once(node, nframe, timeout=25.0):
     inl = np.abs(nv @ P + d) < INLIER_M
     Q = P[:, inl]
     cen = Q.mean(axis=1, keepdims=True)
-    u, s, _ = np.linalg.svd(Q - cen)
+    # Q 는 3×N 이다. 기본값(full_matrices=True)은 N×N 행렬을 만들어 점 4만 개면
+    # 약 13 GB 를 잡고 메모리 부족으로 꺼진다(2026-12-03). 필요한 것은 u 와 s 뿐이다.
+    u, s, _ = np.linalg.svd(Q - cen, full_matrices=False)
     nv = u[:, 2]
     if nv[2] < 0:
         nv = -nv
