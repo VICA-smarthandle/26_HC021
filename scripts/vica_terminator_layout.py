@@ -104,6 +104,7 @@ AUTOSTART_SRC = Path(__file__).resolve().parent / "autostart"
 HELPER_SCRIPTS = (
     "vica_wait.sh", "vica_container.sh", "vica_ctr_stop.sh",
     "vica_mode_node.py", "mode_logic.py", "fastdds_udp_only.xml", "fastdds_super_client.xml",
+    "fastdds_local.xml", "fastdds_local_udp.xml",
     "nav2_bond.launch.py", "vica_ollama_preload.sh", "vica_shutdown.sh",
 )
 # --discovery-server(2026-11-16 시험): 노드가 서로를 직접 찾지 않고 이 서버를 거친다.
@@ -1584,8 +1585,34 @@ exit "$_vica_rc"
 
 DDS_UDP_ONLY_BLOCK = """\
 # 공유메모리 없이 UDP 만. 끝난 프로세스의 공유메모리 잠금에 safety 가 멈추지 않게(2026-11-14).
-export FASTRTPS_DEFAULT_PROFILES_FILE="$VICA_BIN/fastdds_udp_only.xml"
+# 2026-12-05 부터 쓰는 주소도 127.0.0.1·10.77.0.1(팔 랜)만 — 와이파이 상태에 끌려가지 않게.
+export FASTRTPS_DEFAULT_PROFILES_FILE="$VICA_BIN/fastdds_local_udp.xml"
 """
+
+# 2026-12-05 DDS 를 로봇 안으로: 컴퓨터 안(127.0.0.1)과 팔 Nano 랜(10.77.0.1)만 쓴다.
+# 와이파이·테일스케일 주소가 DDS 목록에 있던 동안 IP 변경(11-25)·끊김(10-30)·기기 간 차단(11-25)이
+# 로봇 안 통신까지 막았다. 공유메모리는 그대로.
+DDS_LOCAL_BLOCK = """\
+# DDS 는 127.0.0.1 과 팔 랜(10.77.0.1)만(2026-12-05).
+export FASTRTPS_DEFAULT_PROFILES_FILE="$VICA_BIN/fastdds_local.xml"
+"""
+
+# 컨테이너 안 프로세스에도 같은 프로파일을 싣는다. docker exec 는 호스트 환경을 넘기지 않고,
+# 컨테이너에는 ~/.config 가 마운트돼 있지 않아 파일을 컨테이너 /tmp 로 복사해 넘긴다.
+CONTAINER_DDS_PROFILE = "/tmp/vica_fastdds_local.xml"
+
+
+def _container_dds(command: str) -> str:
+    """docker exec <컨테이너> 명령 앞에 프로파일 복사를 붙이고 -e 로 경로를 넘긴다."""
+    m = re.search(r"docker exec (?:-\S+ )*([A-Za-z0-9_.-]+) ", command)
+    if not m:
+        return command
+    name = m.group(1)
+    return (
+        f'docker cp "$VICA_BIN/fastdds_local.xml" {name}:{CONTAINER_DDS_PROFILE} && '
+        + command.replace(
+            "docker exec ", f"docker exec -e FASTRTPS_DEFAULT_PROFILES_FILE={CONTAINER_DDS_PROFILE} ", 1)
+    )
 
 # 유닛 파일의 Nice= 를 쓰지 않는다 — 권한이 없으면 유닛이 아예 안 뜬다. safety 는 우선순위를
 # 못 올려도 떠야 한다.
@@ -1648,6 +1675,14 @@ def render_run_script(
     unit = term.unit
     ros_block, overlay_block, cd_block = _env_blocks(term, ros_ws, fallback_map_id)
     command = unit.command or term.command
+    if unit.dds_udp_only:
+        dds_block = DDS_UDP_ONLY_BLOCK
+    elif term.ros:
+        dds_block = DDS_LOCAL_BLOCK
+    else:
+        dds_block = ""
+    if "docker exec " in command:
+        command = _container_dds(command)
     discovery_block = ""
     if discovery and not unit.discovery_only:
         discovery_block = DISCOVERY_CLIENT_BLOCK.format(server=DISCOVERY_SERVER)
@@ -1669,7 +1704,7 @@ def render_run_script(
         title=term.title,
         key=key,
         env_block=NONINTERACTIVE_ENV_BLOCK,
-        dds_block=DDS_UDP_ONLY_BLOCK if unit.dds_udp_only else "",
+        dds_block=dds_block,
         discovery_block=discovery_block,
         helper_block=HELPER_BLOCK + UNIT_HELPER_BLOCK,
         ros_block=ros_block,

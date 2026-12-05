@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 2026-12-05 safety·motor 전용: fastdds_udp_only.xml(공유메모리 끔, 11-14 safety 멈춤 때문)에
+     fastdds_local.xml 과 같은 인터페이스 허용 목록(127.0.0.1, 10.77.0.1)을 더한 것. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>vica_udp_local_only</transport_id>
+      <type>UDPv4</type>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+        <address>10.77.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="vica_local_udp_participant" is_default_profile="true">
+    <rtps>
+      <userTransports><transport_id>vica_udp_local_only</transport_id></userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>

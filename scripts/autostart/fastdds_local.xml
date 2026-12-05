@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 2026-12-05 DDS 를 로봇 안에만: 컴퓨터 안(127.0.0.1)과 팔 Nano 랜선(10.77.0.1)만 쓴다.
+     와이파이·테일스케일·도커 브리지 주소로는 discovery 도 데이터도 보내지 않는다.
+     그 주소들이 끼어 있던 동안 와이파이 IP 변경(11-25 고립)·끊김(10-30 스택 멈춤)·
+     기기 간 차단(11-25 팔 6.17 s)이 로봇 안 통신까지 막았다. 공유메모리는 그대로 쓴다. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>vica_shm</transport_id>
+      <type>SHM</type>
+    </transport_descriptor>
+    <transport_descriptor>
+      <transport_id>vica_udp_local</transport_id>
+      <type>UDPv4</type>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+        <address>10.77.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="vica_local_participant" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>vica_shm</transport_id>
+        <transport_id>vica_udp_local</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>
