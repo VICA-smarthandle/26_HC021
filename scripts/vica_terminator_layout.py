@@ -869,6 +869,9 @@ def build_terms() -> dict[str, Term]:
                     guard=("pose_bootstrap_",),
             unit=Unit(
                 stage="2a", bundle="drive", after=("nav2",), wait=("proc amcl 90",),
+                # UDP 전용: 12-05 16:37 SHM 잔여 잠금에 걸려 그래프에 안 떠 앱 초기 위치 불가.
+                # 받는 것은 /map(기동 때 한 번)·/scan·/amcl_pose 로 작다.
+                dds_udp_only=True,
             ),
 ),
         # 2026-08-28 복원 — posecheck 와 같은 사연. rc 원문은 t_supervisor.rc.
