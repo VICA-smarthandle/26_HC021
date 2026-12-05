@@ -190,6 +190,8 @@ class Unit:
         self.stop_sec = stop_sec
         # FastDDS 공유메모리를 끄고 UDP 만 쓴다(fastdds_udp_only.xml). safety·motor 만 —
         # 끝난 프로세스의 공유메모리 잠금에 safety 가 영구히 멈춘 일(2026-11-14) 때문.
+        # 2026-12-05: 재기동 때 mission·handle·monitor·posecheck 가 같은 잠금에 멈춰(그래프에 안 뜸)
+        # 데이터가 작은 유닛은 모두 UDP 전용으로. 큰 데이터(nav2·카메라 컨테이너)만 SHM 을 쓴다.
         self.dds_udp_only = dds_udp_only
         # --discovery-server 일 때만 있는 유닛(서버 자신).
         self.discovery_only = discovery_only
@@ -335,7 +337,7 @@ def build_terms() -> dict[str, Term]:
             ),
             command="ros2 launch vica_description robot_state.launch.py",
             mode=AUTO,
-            unit=Unit(stage="1a"),
+            unit=Unit(dds_udp_only=True, stage="1a"),
                     guard=("robot_state_pub", "joint_state_pub",),
 ),
         "lidar": Term(
@@ -352,7 +354,7 @@ def build_terms() -> dict[str, Term]:
             ),
             mode=AUTO,
             # 부팅 직후에는 udev 가 /dev/rplidar 를 아직 안 만들었을 수 있다.
-            unit=Unit(stage="1a", wait=("path /dev/rplidar 60",)),
+            unit=Unit(dds_udp_only=True, stage="1a", wait=("path /dev/rplidar 60",)),
                     guard=("rplidar_node",),
 ),
         "safety": Term(
@@ -490,7 +492,7 @@ def build_terms() -> dict[str, Term]:
                 " -p target_frame:=base_link"
             ),
             mode=AUTO,
-            unit=Unit(stage="1b"),
+            unit=Unit(dds_udp_only=True, stage="1b"),
                     guard=("imu_base_link_a",),
 ),
         "segnet": Term(
@@ -663,6 +665,7 @@ def build_terms() -> dict[str, Term]:
             # 칸의 guard 'vica_mission_ma' 는 실제 이름과 달라 걸리지 않는다 — 노드 실행 파일이
             # mission_manager 다(2026-11-14 실기). 유닛은 실제 이름으로 막는다.
             unit=Unit(
+                dds_udp_only=True,
                 stage="2a", bundle="drive", restart="no", after=("nav2",),
                 wait=("proc bt_navigator 90",), guard=("mission_manager",),
             ),
@@ -711,7 +714,7 @@ def build_terms() -> dict[str, Term]:
                     guard=("robot_health_mo", "external_diagno", "aggregator_node",),
             # navigation 이 필수 구성요소라 주행 묶음에 둔다. 기본 묶음에 두면 지도 그리기
             # 중에 늘 결함으로 뜬다.
-            unit=Unit(stage="2a", bundle="drive", after=("mission",), super_client=True),
+            unit=Unit(dds_udp_only=True, stage="2a", bundle="drive", after=("mission",), super_client=True),
 ),
         "gui": Term(
             title="app GUI",
@@ -750,6 +753,7 @@ def build_terms() -> dict[str, Term]:
             # 주행 묶음의 음성(2026-11-16). ⑫·⑬ 둘 다 이 유닛 하나로 — VOICE_UNIT_COMMAND 참고.
             # 마이크·스피커를 쓰므로 죽어도 다시 띄우지 않는다(사람이 보고 앱에서 다시 고른다).
             unit=Unit(
+                dds_udp_only=True,
                 stage="2c", bundle="drive", restart="no", command=VOICE_UNIT_COMMAND,
                 guard_cmdline=r"^[^ ]*python3 [^ ]*ros2 launch launch/vica_voice\.launch\.py",
                 stop_sec=20,
@@ -886,7 +890,7 @@ def build_terms() -> dict[str, Term]:
             ),
             command="ros2 run vica_cartographer mapping_supervisor_node",
             mode=HOLD,
-            unit=Unit(stage="1a"),
+            unit=Unit(dds_udp_only=True, stage="1a"),
                     guard=("mapping_supervi",),
 ),
         "record": Term(
@@ -940,6 +944,7 @@ def build_terms() -> dict[str, Term]:
             cpp_overlay=CPP_GUIDANCE,
             # /odom 이 먼저다(⑨ 의 EKF). 초음파를 내므로 주행 묶음 전체에 필요하다.
             unit=Unit(
+                dds_udp_only=True,
                 stage="2a", bundle="drive", restart="no", after=("nav2",),
                 wait=("proc ekf_node 90",),
             ),
